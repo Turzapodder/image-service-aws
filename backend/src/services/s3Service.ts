@@ -1,13 +1,17 @@
 import { s3 } from "../config/aws";
 import { v4 as uuidv4 } from "uuid";
 
-const SOURCE_BUCKET = process.env.S3_SOURCE_BUCKET || "";
-
 export const s3Service = {
   async generatePresignedUrl(
     filename: string,
     fileType: string,
   ): Promise<{ uploadUrl: string; key: string; imageId: string }> {
+    const SOURCE_BUCKET = process.env.S3_SOURCE_BUCKET;
+
+    if (!SOURCE_BUCKET) {
+      throw new Error("S3_SOURCE_BUCKET is not configured");
+    }
+
     const imageId = uuidv4();
     const key = `uploads/${imageId}/${filename}`;
 

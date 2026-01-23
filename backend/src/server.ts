@@ -33,6 +33,10 @@ app.use("/api/images", imagesRoutes);
 app.listen(PORT, () => {
   console.log(`🚀 Server running on port ${PORT}`);
   console.log(`📡 Health check: http://localhost:${PORT}/health`);
+  console.log(`📦 S3 Source Bucket: ${process.env.S3_SOURCE_BUCKET}`);
+  console.log(`📦 S3 Destination Bucket: ${process.env.S3_DESTINATION_BUCKET}`);
+  console.log(`🗄️  DynamoDB Table: ${process.env.DYNAMODB_TABLE}`);
+  console.log(`🌐 AWS Region: ${process.env.AWS_REGION}`);
 });
 
 export default app;

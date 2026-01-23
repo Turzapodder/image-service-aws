@@ -3,9 +3,11 @@ import { useDropzone } from 'react-dropzone';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { Button } from './ui/button';
-import { Upload, X } from 'lucide-react';
-import { ImagePreview } from './ImagePreview';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
+import { Upload, X, Loader2, Package, Image as ImageIcon, FileType } from 'lucide-react';
+import { ImageResultCard } from './ImageResultCard';
 import { api, ImageMetadata } from '@/services/api';
+import JSZip from 'jszip';
 
 interface UploadedImage {
     file: File;
@@ -14,13 +16,52 @@ interface UploadedImage {
     isUploading: boolean;
     isProcessing: boolean;
     metadata?: ImageMetadata;
+    error?: string;
 }
 
-const SUPPORTED_FORMATS = ['jpg', 'png', 'webp', 'heic'];
+const SUPPORTED_FORMATS = ['jpg', 'png', 'webp'];
+
+
+const UploadZone = ({
+    rootProps,
+    inputProps,
+    isDragActive
+}: {
+    rootProps: any;
+    inputProps: any;
+    isDragActive: boolean;
+}) => (
+    <div
+        {...rootProps}
+        className={`border-2 border-dashed rounded-xl p-16 text-center cursor-pointer transition-all duration-200 ${isDragActive
+            ? 'border-primary bg-primary/5 scale-[1.01]'
+            : 'border-muted-foreground/20 hover:border-primary/50 hover:bg-muted/30'
+            }`}
+    >
+        <input {...inputProps} />
+        <div className="w-20 h-20 bg-blue-50 rounded-full flex items-center justify-center mx-auto mb-6">
+            <Upload className="w-10 h-10 text-blue-600" />
+        </div>
+        {isDragActive ? (
+            <p className="text-xl font-medium text-foreground">Drop images here immediately...</p>
+        ) : (
+            <>
+                <p className="text-xl font-semibold mb-2 text-foreground">
+                    Click or drag images to upload
+                </p>
+                <p className="text-muted-foreground max-w-sm mx-auto">
+                    Supports high-res JPG, PNG, WebP, and HEIC files up to 50MB.
+                </p>
+            </>
+        )}
+    </div>
+);
 
 export const ImageUploader: React.FC = () => {
     const [images, setImages] = useState<UploadedImage[]>([]);
-    const [selectedFormat, setSelectedFormat] = useState<string>('webp');
+    const [selectedFormat, setSelectedFormat] = useState<string>('jpg');
+    const [isDownloadingAll, setIsDownloadingAll] = useState(false);
+
 
     const onDrop = useCallback(async (acceptedFiles: File[]) => {
         const newImages: UploadedImage[] = acceptedFiles.map((file) => ({
@@ -83,13 +124,22 @@ export const ImageUploader: React.FC = () => {
                 pollForMetadata(imageId, imageIndex);
             } catch (error) {
                 console.error('Upload failed:', error);
-                // Handle error - could add error state to UploadedImage
+                setImages((prev) => {
+                    const updated = [...prev];
+                    updated[imageIndex] = {
+                        ...updated[imageIndex],
+                        isUploading: false,
+                        isProcessing: false,
+                        error: 'Upload failed. Please try again.',
+                    };
+                    return updated;
+                });
             }
         }
     }, [images.length]);
 
     const pollForMetadata = async (imageId: string, imageIndex: number) => {
-        const maxAttempts = 30; // 30 seconds max
+        const maxAttempts = 60;
         let attempts = 0;
 
         const poll = setInterval(async () => {
@@ -97,13 +147,13 @@ export const ImageUploader: React.FC = () => {
             try {
                 const metadata = await api.getImageMetadata(imageId);
 
-                // Update with metadata
                 setImages((prev) => {
                     const updated = [...prev];
                     updated[imageIndex] = {
                         ...updated[imageIndex],
                         isProcessing: false,
                         metadata,
+                        error: undefined,
                     };
                     return updated;
                 });
@@ -118,12 +168,26 @@ export const ImageUploader: React.FC = () => {
                         updated[imageIndex] = {
                             ...updated[imageIndex],
                             isProcessing: false,
+                            error: 'Processing timeout. Click retry to check again.',
                         };
                         return updated;
                     });
                 }
             }
         }, 1000);
+    };
+
+    const retryProcessing = async (imageId: string, imageIndex: number) => {
+        setImages((prev) => {
+            const updated = [...prev];
+            updated[imageIndex] = {
+                ...updated[imageIndex],
+                isProcessing: true,
+                error: undefined,
+            };
+            return updated;
+        });
+        pollForMetadata(imageId, imageIndex);
     };
 
     const { getRootProps, getInputProps, isDragActive } = useDropzone({
@@ -134,88 +198,177 @@ export const ImageUploader: React.FC = () => {
         multiple: true,
     });
 
-
-
     const clearAll = () => {
         setImages([]);
     };
 
-    return (
-        <div className="w-full max-w-7xl mx-auto space-y-6">
-            <Card>
-                <CardHeader>
-                    <CardTitle>Image Processing & Conversion</CardTitle>
-                    <CardDescription>
-                        Upload images for automatic compression and format conversion. Supports batch processing.
-                    </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                    <div
-                        {...getRootProps()}
-                        className={`border-2 border-dashed rounded-lg p-12 text-center cursor-pointer transition-colors ${isDragActive
-                            ? 'border-primary bg-primary/5'
-                            : 'border-muted-foreground/25 hover:border-primary/50'
-                            }`}
-                    >
-                        <input {...getInputProps()} />
-                        <Upload className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
-                        {isDragActive ? (
-                            <p className="text-lg font-medium">Drop images here...</p>
-                        ) : (
-                            <>
-                                <p className="text-lg font-medium mb-2">
-                                    Drag & drop images here, or click to select
-                                </p>
-                                <p className="text-sm text-muted-foreground">
-                                    Supports JPG, PNG, WebP, and HEIC formats
-                                </p>
-                            </>
-                        )}
-                    </div>
+    const completedImages = images.filter((img) => img.metadata);
 
-                    <div className="flex items-center gap-4">
-                        <div className="flex-1">
-                            <label className="text-sm font-medium mb-2 block">
-                                Convert to Format
-                            </label>
+    const downloadAllAsZip = async () => {
+        if (completedImages.length === 0) return;
+
+        setIsDownloadingAll(true);
+
+        try {
+            const zip = new JSZip();
+            const folder = zip.folder('processed-images');
+
+            for (const image of completedImages) {
+                if (image.metadata?.destinationKeys[selectedFormat]) {
+                    const url = api.getCloudFrontUrl(image.metadata.destinationKeys[selectedFormat]);
+                    try {
+                        const response = await fetch(url);
+                        const blob = await response.blob();
+                        const filename = image.file.name.replace(/\.[^/.]+$/, `.${selectedFormat}`);
+                        folder?.file(filename, blob);
+                    } catch (err) {
+                        console.error(`Failed to download ${image.file.name}:`, err);
+                    }
+                }
+            }
+
+            const content = await zip.generateAsync({ type: 'blob' });
+            const downloadUrl = URL.createObjectURL(content);
+            const link = document.createElement('a');
+            link.href = downloadUrl;
+            link.download = `processed-images-${selectedFormat}.zip`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(downloadUrl);
+        } catch (error) {
+            console.error('Failed to create ZIP:', error);
+        } finally {
+            setIsDownloadingAll(false);
+        }
+    };
+
+
+
+    return (
+        <div className="w-full max-w-6xl mx-auto space-y-12">
+
+            <Tabs defaultValue="optimize" className="w-full">
+                <div className="flex flex-col items-center mb-8">
+                    <TabsList className="grid w-full max-w-md grid-cols-2 h-14 p-1 bg-muted/50 backdrop-blur-sm rounded-full">
+                        <TabsTrigger value="optimize" className="rounded-full h-full text-base">
+                            <ImageIcon className="w-4 h-4 mr-2" /> Optimize Images
+                        </TabsTrigger>
+                        <TabsTrigger value="convert" className="rounded-full h-full text-base">
+                            <FileType className="w-4 h-4 mr-2" /> Convert Format
+                        </TabsTrigger>
+                    </TabsList>
+                </div>
+
+                <TabsContent value="optimize" className="space-y-6 focus-visible:outline-none">
+                    <Card className="border-none shadow-xl bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/40">
+                        <CardHeader className="text-center pb-2">
+                            <CardTitle className="text-2xl">Smart Image Optimization</CardTitle>
+                            <CardDescription>Reduce file size by up to 80% without visible quality loss</CardDescription>
+                        </CardHeader>
+                        <CardContent className="p-6 md:p-10">
+                            <UploadZone
+                                rootProps={getRootProps()}
+                                inputProps={getInputProps()}
+                                isDragActive={isDragActive}
+                            />
+                        </CardContent>
+                    </Card>
+                </TabsContent>
+
+                <TabsContent value="convert" className="space-y-6 focus-visible:outline-none">
+                    <Card className="border-none shadow-xl bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/40">
+                        <CardHeader className="text-center pb-2">
+                            <CardTitle className="text-2xl">Universal Format Converter</CardTitle>
+                            <CardDescription>Convert your images to modern web formats instantly</CardDescription>
+                        </CardHeader>
+                        <CardContent className="p-6 md:p-10">
+                            <div className="flex flex-col gap-6">
+                                <div className="max-w-md mx-auto w-full">
+                                    <label className="text-sm font-medium mb-2 block text-center">
+                                        Target Output Format
+                                    </label>
+                                    <Select value={selectedFormat} onValueChange={setSelectedFormat}>
+                                        <SelectTrigger className="h-12 text-base">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {SUPPORTED_FORMATS.map((format) => (
+                                                <SelectItem key={format} value={format}>
+                                                    Convert to {format.toUpperCase()}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                                <UploadZone
+                                    rootProps={getRootProps()}
+                                    inputProps={getInputProps()}
+                                    isDragActive={isDragActive}
+                                />
+                            </div>
+                        </CardContent>
+                    </Card>
+                </TabsContent>
+            </Tabs>
+
+            {/* Actions & Results Area */}
+            {(images.length > 0) && (
+                <div className="space-y-6 animate-in slide-in-from-bottom-10 fade-in duration-500">
+                    <div className="flex flex-col md:flex-row items-center justify-between gap-4 p-4 rounded-xl bg-muted/30 border">
+                        <div className="flex items-center gap-4">
+                            <div className="flex flex-col">
+                                <h2 className="text-xl font-semibold">
+                                    Your Files
+                                </h2>
+                                <p className="text-sm text-muted-foreground">
+                                    {completedImages.length} of {images.length} processed
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="flex items-center gap-3">
                             <Select value={selectedFormat} onValueChange={setSelectedFormat}>
-                                <SelectTrigger>
-                                    <SelectValue />
+                                <SelectTrigger className="w-[180px] bg-background">
+                                    <SelectValue placeholder="Download Format" />
                                 </SelectTrigger>
                                 <SelectContent>
                                     {SUPPORTED_FORMATS.map((format) => (
                                         <SelectItem key={format} value={format}>
-                                            {format.toUpperCase()}
+                                            Download as {format.toUpperCase()}
                                         </SelectItem>
                                     ))}
                                 </SelectContent>
                             </Select>
-                        </div>
 
-                        {images.length > 0 && (
+                            {completedImages.length > 1 && (
+                                <Button
+                                    onClick={downloadAllAsZip}
+                                    disabled={isDownloadingAll}
+                                    className="bg-foreground text-background hover:bg-foreground/90"
+                                >
+                                    {isDownloadingAll ? (
+                                        <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                                    ) : (
+                                        <Package className="w-4 h-4 mr-2" />
+                                    )}
+                                    Download All ZIP
+                                </Button>
+                            )}
                             <Button
-                                variant="outline"
+                                variant="ghost"
                                 onClick={clearAll}
-                                className="mt-7"
+                                className="text-muted-foreground hover:text-destructive"
                             >
                                 <X className="w-4 h-4 mr-2" />
-                                Clear All
+                                Clear
                             </Button>
-                        )}
+                        </div>
                     </div>
-                </CardContent>
-            </Card>
 
-            {images.length > 0 && (
-                <div>
-                    <div className="flex items-center justify-between mb-4">
-                        <h2 className="text-xl font-semibold">
-                            Processing {images.length} {images.length === 1 ? 'Image' : 'Images'}
-                        </h2>
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
                         {images.map((image, index) => (
-                            <ImagePreview
+                            <ImageResultCard
                                 key={`${image.file.name}-${index}`}
                                 file={image.file}
                                 imageId={image.imageId}
@@ -224,6 +377,8 @@ export const ImageUploader: React.FC = () => {
                                 isProcessing={image.isProcessing}
                                 metadata={image.metadata}
                                 selectedFormat={selectedFormat}
+                                error={image.error}
+                                onRetry={() => retryProcessing(image.imageId, index)}
                             />
                         ))}
                     </div>

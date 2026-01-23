@@ -19,6 +19,10 @@ export interface ImageMetadata {
   sourceKey: string;
   destinationKeys: Record<string, string>;
   cloudFrontUrl?: string;
+  dimensions?: {
+    width: number;
+    height: number;
+  };
 }
 
 export const api = {
