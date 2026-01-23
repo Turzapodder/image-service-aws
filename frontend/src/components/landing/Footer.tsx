@@ -1,7 +1,7 @@
 export function Footer() {
     return (
         <footer className="bg-slate-900 text-white py-16">
-            <div className="container px-4">
+            <div className="container px-4 mx-auto">
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-8 mb-8">
                     <div>
                         <h3 className="font-semibold text-lg mb-4">Products</h3>

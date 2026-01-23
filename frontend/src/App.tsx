@@ -23,7 +23,7 @@ function App() {
           <Testimonials />
 
           <section className="py-24 bg-gradient-to-b from-transparent to-blue-50/50">
-            <div className="container px-4">
+            <div className="container px-4 mx-auto">
               <div className="text-center mb-16 space-y-4">
                 <h2 className="text-3xl md:text-5xl font-bold tracking-tight">
                   Ready to Optimize?

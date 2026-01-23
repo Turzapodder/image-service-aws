@@ -212,32 +212,70 @@ export const ImageUploader: React.FC = () => {
         try {
             const zip = new JSZip();
             const folder = zip.folder('processed-images');
+            let addedCount = 0;
+
+            console.log(`Starting ZIP generation for ${completedImages.length} images...`);
 
             for (const image of completedImages) {
-                if (image.metadata?.destinationKeys[selectedFormat]) {
-                    const url = api.getCloudFrontUrl(image.metadata.destinationKeys[selectedFormat]);
+                // Try to get the selected format, fallback to the first available one
+                let formatToUse = selectedFormat;
+                if (!image.metadata?.destinationKeys[selectedFormat]) {
+                    formatToUse = Object.keys(image.metadata?.destinationKeys || {})[0] || '';
+                }
+
+                if (formatToUse && image.metadata?.destinationKeys[formatToUse]) {
+                    const key = image.metadata.destinationKeys[formatToUse];
+                    const url = api.getCloudFrontUrl(key);
+
+                    console.log(`Fetching image for ZIP: ${url} (Format: ${formatToUse})`);
+
                     try {
-                        const response = await fetch(url);
+                        const response = await fetch(url, {
+                            mode: 'cors',
+                            cache: 'no-cache'
+                        });
+
+                        if (!response.ok) {
+                            throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                        }
+
                         const blob = await response.blob();
-                        const filename = image.file.name.replace(/\.[^/.]+$/, `.${selectedFormat}`);
+
+                        // Ensure filename is unique within ZIP if multiple formats or similar names
+                        const filename = image.file.name.replace(/\.[^/.]+$/, `.${formatToUse}`);
                         folder?.file(filename, blob);
-                    } catch (err) {
-                        console.error(`Failed to download ${image.file.name}:`, err);
+                        addedCount++;
+
+                        console.log(`Added to ZIP: ${filename}`);
+                    } catch (err: any) {
+                        console.error(`Failed to download ${image.file.name} for ZIP:`, err);
+
+                        // Check for common CORS/Network issues
+                        if (err.message === 'Failed to fetch' || err.name === 'TypeError') {
+                            console.warn('CORS or Network error detected. Ensure S3 bucket has CORS enabled.');
+                        }
                     }
                 }
             }
 
+            if (addedCount === 0) {
+                alert('No images could be downloaded. This is likely due to CORS restrictions on the S3 bucket. Please follow the instructions to enable CORS.');
+                return;
+            }
+
+            console.log(`Generating ZIP with ${addedCount} files...`);
             const content = await zip.generateAsync({ type: 'blob' });
             const downloadUrl = URL.createObjectURL(content);
             const link = document.createElement('a');
             link.href = downloadUrl;
-            link.download = `processed-images-${selectedFormat}.zip`;
+            link.download = `processed-images-${selectedFormat}-${new Date().getTime()}.zip`;
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);
             URL.revokeObjectURL(downloadUrl);
         } catch (error) {
             console.error('Failed to create ZIP:', error);
+            alert('Failed to generate ZIP file. Please try downloading images individually.');
         } finally {
             setIsDownloadingAll(false);
         }
@@ -366,7 +404,7 @@ export const ImageUploader: React.FC = () => {
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
                         {images.map((image, index) => (
                             <ImageResultCard
                                 key={`${image.file.name}-${index}`}

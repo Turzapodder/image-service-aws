@@ -10,7 +10,8 @@ import {
     AlertCircle,
     MoreVertical,
     Expand,
-    FileImage
+    FileImage,
+    Link
 } from 'lucide-react';
 import {
     DropdownMenu,
@@ -89,6 +90,18 @@ export const ImageResultCard: React.FC<ImageResultCardProps> = ({
         }
     };
 
+    const handleCopyUrl = async () => {
+        const url = getDownloadUrl(selectedFormat) || getDownloadUrl(metadata?.formats[0] || '');
+        if (!url) return;
+
+        try {
+            await navigator.clipboard.writeText(url);
+            // We could add a toast here if available, but for now we'll just use the UI feedback
+        } catch (err) {
+            console.error('Failed to copy URL:', err);
+        }
+    };
+
     const getStatusBadge = () => {
         if (isUploading) return <Badge variant="secondary" className="h-5"><Loader2 className="w-3 h-3 mr-1 animate-spin" /> Uploading</Badge>;
         if (isProcessing) return <Badge variant="secondary" className="h-5"><Loader2 className="w-3 h-3 mr-1 animate-spin" /> Processing</Badge>;
@@ -98,105 +111,123 @@ export const ImageResultCard: React.FC<ImageResultCardProps> = ({
     };
 
     return (
-        <Card className="overflow-hidden border group hover:shadow-md transition-all duration-300">
-            <CardContent className="p-0">
-                <div className="flex items-center p-3 gap-3">
-                    {/* Thumbnail */}
-                    <Dialog>
-                        <DialogTrigger asChild>
-                            <div className="relative w-16 h-16 rounded-md overflow-hidden bg-muted flex-shrink-0 cursor-pointer hover:opacity-90 transition-opacity">
-                                <img src={previewUrl} alt={file.name} className="w-full h-full object-cover" />
-                            </div>
-                        </DialogTrigger>
-                        <DialogContent className="max-w-3xl w-full p-0 overflow-hidden border-none bg-transparent shadow-none">
-                            <img src={previewUrl} alt={file.name} className="w-full h-auto rounded-lg" />
-                        </DialogContent>
-                    </Dialog>
+        <Card className="overflow-hidden border group hover:shadow-lg transition-all duration-300 flex flex-col h-full bg-card">
+            {/* Image Header */}
+            <div className="relative aspect-video w-full bg-muted overflow-hidden group-hover:opacity-95 transition-opacity">
+                <Dialog>
+                    <DialogTrigger asChild>
+                        <img
+                            src={previewUrl}
+                            alt={file.name}
+                            className="w-full h-full object-cover cursor-pointer hover:scale-105 transition-transform duration-500"
+                        />
+                    </DialogTrigger>
+                    <DialogContent className="max-w-4xl w-full p-0 overflow-hidden border-none bg-transparent shadow-none">
+                        <img src={previewUrl} alt={file.name} className="w-full h-auto rounded-lg" />
+                    </DialogContent>
+                </Dialog>
 
-                    {/* Info */}
-                    <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between mb-1">
-                            <h4 className="font-medium text-sm truncate pr-2" title={file.name}>{file.name}</h4>
-                            <div className="flex-shrink-0">
-                                {getStatusBadge()}
-                            </div>
-                        </div>
-                        <p className="text-xs text-muted-foreground mb-2">
+                <div className="absolute top-2 right-2 flex gap-2">
+                    {getStatusBadge()}
+                </div>
+
+                {metadata && (
+                    <div className="absolute bottom-2 left-2">
+                        <Badge variant="secondary" className="bg-background/80 backdrop-blur-sm text-green-600 font-semibold shadow-sm">
+                            Saved {savings}%
+                        </Badge>
+                    </div>
+                )}
+            </div>
+
+            <CardContent className="p-4 flex flex-col flex-1">
+                <div className="flex items-start justify-between gap-2 mb-3">
+                    <div className="min-w-0 flex-1">
+                        <h4 className="font-semibold text-sm truncate" title={file.name}>
+                            {file.name}
+                        </h4>
+                        <p className="text-xs text-muted-foreground mt-0.5">
                             {formatBytes(file.size)} • {file.type.split('/')[1].toUpperCase()}
                         </p>
-
-                        {/* Progress or Actions */}
-                        {(isUploading || isProcessing) && (
-                            <div className="w-full">
-                                <Progress value={isUploading ? uploadProgress : undefined} className="h-1.5" />
-                            </div>
-                        )}
-
-                        {error && (
-                            <div className="flex items-center gap-2 mt-1">
-                                {onRetry && (
-                                    <Button size="sm" variant="ghost" className="h-6 px-2 text-xs text-destructive hover:text-destructive/90" onClick={onRetry}>
-                                        Retry
-                                    </Button>
-                                )}
-                            </div>
-                        )}
-
-                        {metadata && (
-                            <div className="flex items-center gap-2 text-xs">
-                                <span className="text-green-600 font-medium">Saved {savings}%</span>
-                                <span className="text-muted-foreground">•</span>
-                                <span className="text-muted-foreground">{formatBytes(metadata.processedSize)}</span>
-                            </div>
-                        )}
                     </div>
 
-                    {/* Menu */}
-                    <div className="flex-shrink-0 self-center">
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="icon" className="h-8 w-8">
-                                    <MoreVertical className="h-4 w-4" />
-                                </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-48">
-                                <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                                <Dialog>
-                                    <DialogTrigger asChild>
-                                        <DropdownMenuItem onSelect={(e) => e.preventDefault()}>
-                                            <Expand className="mr-2 h-4 w-4" /> Preview
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" className="h-8 w-8 -mr-2">
+                                <MoreVertical className="h-4 w-4" />
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-48">
+                            <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                            <DropdownMenuItem onClick={handleCopyUrl} disabled={!metadata}>
+                                <Link className="mr-2 h-4 w-4" /> Copy Direct URL
+                            </DropdownMenuItem>
+                            <Dialog>
+                                <DialogTrigger asChild>
+                                    <DropdownMenuItem onSelect={(e) => e.preventDefault()}>
+                                        <Expand className="mr-2 h-4 w-4" /> View Fullscreen
+                                    </DropdownMenuItem>
+                                </DialogTrigger>
+                                <DialogContent className="max-w-4xl w-full p-0 overflow-hidden border-none bg-transparent shadow-none">
+                                    <img src={previewUrl} alt={file.name} className="w-full h-auto rounded-lg" />
+                                </DialogContent>
+                            </Dialog>
+
+                            {metadata && (
+                                <>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuLabel className="text-xs text-muted-foreground">Download As</DropdownMenuLabel>
+                                    {metadata.formats.map(format => (
+                                        <DropdownMenuItem
+                                            key={format}
+                                            onClick={() => handleDownload(format)}
+                                            disabled={isDownloading === format}
+                                            className={selectedFormat === format ? "font-semibold bg-accent" : ""}
+                                        >
+                                            <Download className="mr-2 h-4 w-4" />
+                                            {format.toUpperCase()}
                                         </DropdownMenuItem>
-                                    </DialogTrigger>
-                                    <DialogContent className="max-w-3xl w-full p-0 overflow-hidden border-none bg-transparent shadow-none">
-                                        <img src={previewUrl} alt={file.name} className="w-full h-auto rounded-lg" />
-                                    </DialogContent>
-                                </Dialog>
+                                    ))}
+                                </>
+                            )}
 
-                                {metadata && (
-                                    <>
-                                        <DropdownMenuSeparator />
-                                        <DropdownMenuLabel className="text-xs text-muted-foreground">Download As</DropdownMenuLabel>
-                                        {metadata.formats.map(format => (
-                                            <DropdownMenuItem
-                                                key={format}
-                                                onClick={() => handleDownload(format)}
-                                                disabled={isDownloading === format}
-                                                className={selectedFormat === format ? "font-semibold bg-accent" : ""}
-                                            >
-                                                <Download className="mr-2 h-4 w-4" />
-                                                {format.toUpperCase()}
-                                            </DropdownMenuItem>
-                                        ))}
-                                    </>
-                                )}
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem onClick={() => setShowDetails(true)}>
+                                <FileImage className="mr-2 h-4 w-4" /> Details
+                            </DropdownMenuItem>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                </div>
 
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem onClick={() => setShowDetails(true)}>
-                                    <FileImage className="mr-2 h-4 w-4" /> Details
-                                </DropdownMenuItem>
-                            </DropdownMenuContent>
-                        </DropdownMenu>
-                    </div>
+                {/* Status Section */}
+                <div className="mt-auto">
+                    {(isUploading || isProcessing) && (
+                        <div className="space-y-2 mb-2">
+                            <div className="flex justify-between text-[10px] text-muted-foreground">
+                                <span>{isUploading ? 'Uploading...' : 'Processing...'}</span>
+                                {isUploading && <span>{uploadProgress}%</span>}
+                            </div>
+                            <Progress value={isUploading ? uploadProgress : undefined} className="h-1.5" />
+                        </div>
+                    )}
+
+                    {metadata && (
+                        <div className="flex items-center justify-between text-xs pt-2 border-t">
+                            <span className="text-muted-foreground">Optimized</span>
+                            <span className="font-medium">{formatBytes(metadata.processedSize)}</span>
+                        </div>
+                    )}
+
+                    {error && (
+                        <div className="flex items-center justify-between pt-2 border-t">
+                            <p className="text-[10px] text-destructive truncate flex-1 mr-2">{error}</p>
+                            {onRetry && (
+                                <Button size="sm" variant="ghost" className="h-6 px-2 text-[10px] text-primary hover:text-primary/90" onClick={onRetry}>
+                                    Retry
+                                </Button>
+                            )}
+                        </div>
+                    )}
                 </div>
             </CardContent>
 

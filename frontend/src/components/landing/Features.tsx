@@ -35,7 +35,7 @@ const features = [
 export function Features() {
     return (
         <section className="py-20 bg-muted/30">
-            <div className="container px-4">
+            <div className="container px-4 mx-auto">
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                     {features.map((feature, index) => (
                         <Card key={index} className="border shadow-sm bg-background hover:shadow-md transition-shadow">

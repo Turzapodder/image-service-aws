@@ -1,5 +1,5 @@
 const AWS = require('aws-sdk');
-const Jimp = require('jimp');
+const sharp = require('sharp');
 
 const s3 = new AWS.S3();
 const dynamodb = new AWS.DynamoDB.DocumentClient();
@@ -7,8 +7,8 @@ const dynamodb = new AWS.DynamoDB.DocumentClient();
 const DESTINATION_BUCKET = process.env.S3_DESTINATION_BUCKET;
 const DYNAMODB_TABLE = process.env.DYNAMODB_TABLE;
 
-// Supported output formats (jimp supports jpg, png, bmp, gif)
-const FORMATS = ['jpg', 'png'];
+// Supported output formats (Sharp supports jpg, png, webp, avif, etc.)
+const FORMATS = ['jpg', 'png', 'webp'];
 
 exports.handler = async (event) => {
   console.log('Lambda triggered:', JSON.stringify(event, null, 2));
@@ -36,33 +36,37 @@ exports.handler = async (event) => {
     const originalSize = s3Object.ContentLength;
     console.log(`Original size: ${originalSize} bytes`);
 
-    // Load image with Jimp
-    const image = await Jimp.read(s3Object.Body);
-    const width = image.getWidth();
-    const height = image.getHeight();
+    // Load image metadata with Sharp
+    const metadata = await sharp(s3Object.Body).metadata();
+    const width = metadata.width;
+    const height = metadata.height;
 
     // Compress and convert to all formats
     const destinationKeys = {};
-    let processedSize = 0;
+    let firstProcessedSize = 0;
 
     for (const format of FORMATS) {
       try {
         const destinationKey = `processed/${imageId}/${filenameWithoutExt}.${format}`;
 
-        // Clone image for each format
-        const clonedImage = image.clone();
+        // Process image with Sharp
+        let sharpInstance = sharp(s3Object.Body);
 
-        // Set quality and get buffer
+        // Auto-orient based on EXIF tag
+        sharpInstance = sharpInstance.rotate();
+
         let outputBuffer;
         let mimeType;
 
         if (format === 'jpg') {
-          clonedImage.quality(80);
-          mimeType = Jimp.MIME_JPEG;
-          outputBuffer = await clonedImage.getBufferAsync(Jimp.MIME_JPEG);
+          outputBuffer = await sharpInstance.jpeg({ quality: 80 }).toBuffer();
+          mimeType = 'image/jpeg';
         } else if (format === 'png') {
-          mimeType = Jimp.MIME_PNG;
-          outputBuffer = await clonedImage.getBufferAsync(Jimp.MIME_PNG);
+          outputBuffer = await sharpInstance.png({ compressionLevel: 9 }).toBuffer();
+          mimeType = 'image/png';
+        } else if (format === 'webp') {
+          outputBuffer = await sharpInstance.webp({ quality: 80 }).toBuffer();
+          mimeType = 'image/webp';
         }
 
         // Upload to destination bucket
@@ -76,15 +80,14 @@ exports.handler = async (event) => {
 
         destinationKeys[format] = destinationKey;
 
-        // Use first format's size as processed size
-        if (processedSize === 0) {
-          processedSize = outputBuffer.length;
+        // Use first format's size as processed size estimate
+        if (firstProcessedSize === 0) {
+          firstProcessedSize = outputBuffer.length;
         }
 
         console.log(`Converted to ${format}: ${outputBuffer.length} bytes`);
       } catch (formatError) {
         console.error(`Error converting to ${format}:`, formatError);
-        // Continue with other formats
       }
     }
 
@@ -92,7 +95,7 @@ exports.handler = async (event) => {
     const imageMetadata = {
       imageId,
       originalSize,
-      processedSize,
+      processedSize: firstProcessedSize,
       formats: Object.keys(destinationKeys),
       timestamp: new Date().toISOString(),
       sourceKey,
@@ -116,8 +119,8 @@ exports.handler = async (event) => {
         imageId,
         formats: Object.keys(destinationKeys),
         originalSize,
-        processedSize,
-        savings: Math.round(((originalSize - processedSize) / originalSize) * 100),
+        processedSize: firstProcessedSize,
+        savings: Math.round(((originalSize - firstProcessedSize) / originalSize) * 100),
       }),
     };
   } catch (error) {

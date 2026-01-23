@@ -9,7 +9,7 @@ export function Hero() {
                 <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[1000px] h-[500px] bg-gradient-to-r from-blue-100/50 to-purple-100/50 rounded-full blur-3xl opacity-50 animate-pulse" />
             </div>
 
-            <div className="container px-4 text-center">
+            <div className="container px-4 text-center mx-auto ">
                 <div className="inline-flex items-center rounded-full border px-4 py-1.5 text-sm font-medium text-foreground mb-8 bg-yellow-50 border-yellow-200">
                     <Sparkles className="mr-2 h-4 w-4 text-yellow-500 fill-yellow-500" />
                     New: AI-Powered Compression

@@ -24,7 +24,7 @@ const steps = [
 export function HowItWorks() {
     return (
         <section className="py-20 bg-background">
-            <div className="container px-4">
+            <div className="container px-4 mx-auto">
                 <div className="text-center mb-16">
                     <h2 className="text-3xl md:text-5xl font-bold tracking-tight mb-4">
                         How It Works
